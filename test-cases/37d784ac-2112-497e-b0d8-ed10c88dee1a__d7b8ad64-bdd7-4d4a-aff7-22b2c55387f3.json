@@ -1,0 +1,141 @@
+{
+  "id": "d7b8ad64-bdd7-4d4a-aff7-22b2c55387f3",
+  "testPlanId": "37d784ac-2112-497e-b0d8-ed10c88dee1a",
+  "requirementId": "123c434c-bedd-4e33-903d-7a1186ab7591",
+  "suiteName": "US-001 Create Lead — Smoke",
+  "case": {
+    "id": "d7b8ad64-bdd7-4d4a-aff7-22b2c55387f3",
+    "title": "Create Lead successfully with mandatory fields and verify default status and redirection",
+    "priority": "P0",
+    "platforms": [
+      "chrome"
+    ],
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "s1",
+        "action": "openUrl",
+        "targetDescription": "Open Salesforce environment login page",
+        "value": "https://orgfarm-cdb7bbd1fc-dev-ed.develop.my.salesforce.com"
+      },
+      {
+        "id": "s2",
+        "action": "fill",
+        "targetDescription": "Enter username",
+        "locatorHint": "#username",
+        "value": "${SF_USERNAME}"
+      },
+      {
+        "id": "s3",
+        "action": "fill",
+        "targetDescription": "Enter password",
+        "locatorHint": "#password",
+        "value": "Admin@1234"
+      },
+      {
+        "id": "s4",
+        "action": "tap",
+        "targetDescription": "Click Login",
+        "locatorHint": "#Login"
+      },
+      {
+        "id": "s5",
+        "action": "tap",
+        "targetDescription": "Navigate to Leads tab",
+        "locatorHint": "one-app-nav-bar a[title='Leads']"
+      },
+      {
+        "id": "s6",
+        "action": "waitForVisible",
+        "targetDescription": "Wait for New button to be visible on Leads list view",
+        "locatorHint": "button[title='New']",
+        "value": "8000"
+      },
+      {
+        "id": "s7",
+        "action": "tap",
+        "targetDescription": "Click New to create a Lead",
+        "locatorHint": "button[title='New']"
+      },
+      {
+        "id": "s8",
+        "action": "fill",
+        "targetDescription": "Fill First Name",
+        "locatorHint": "input[name='firstName']",
+        "value": "John"
+      },
+      {
+        "id": "s9",
+        "action": "fill",
+        "targetDescription": "Fill Last Name (mandatory)",
+        "locatorHint": "input[name='lastName']",
+        "value": "Smith"
+      },
+      {
+        "id": "s10",
+        "action": "fill",
+        "targetDescription": "Fill Company (mandatory)",
+        "locatorHint": "input[name='Company']",
+        "value": "ABC Technologies"
+      },
+      {
+        "id": "s11",
+        "action": "fill",
+        "targetDescription": "Fill Phone",
+        "locatorHint": "input[name='Phone']",
+        "value": "9989876789"
+      },
+      {
+        "id": "s12",
+        "action": "fill",
+        "targetDescription": "Fill Email",
+        "locatorHint": "input[name='Email']",
+        "value": "john.smith@example.com"
+      },
+      {
+        "id": "s13",
+        "action": "selectOption",
+        "targetDescription": "Select Lead Source",
+        "locatorHint": "select[name='LeadSource']",
+        "value": "Web"
+      },
+      {
+        "id": "s14",
+        "action": "tap",
+        "targetDescription": "Save Lead",
+        "locatorHint": "button[title='Save']"
+      },
+      {
+        "id": "s15",
+        "action": "waitForVisible",
+        "targetDescription": "Wait for success toast",
+        "locatorHint": "div[role='alert']",
+        "value": "8000"
+      },
+      {
+        "id": "s16",
+        "action": "assertContainsText",
+        "targetDescription": "Verify success toast indicates record was created",
+        "locatorHint": "div[role='alert']",
+        "assertion": "was created"
+      },
+      {
+        "id": "s17",
+        "action": "assertVisible",
+        "targetDescription": "Verify redirected to Lead record page (Details tab visible)",
+        "locatorHint": "a[role='tab'][title='Details']"
+      },
+      {
+        "id": "s18",
+        "action": "assertContainsText",
+        "targetDescription": "Verify default Lead Status is 'Open - Not Contacted'",
+        "locatorHint": "records-record-layout-item[data-field='Status']",
+        "assertion": "Open - Not Contacted"
+      }
+    ],
+    "tags": [
+      "@smoke",
+      "@regression"
+    ]
+  }
+}

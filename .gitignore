@@ -17,7 +17,11 @@ execution/.env.execution
 execution/.env.database
 browserstack.yml
 
+# App login — the key that decrypts support/login.secrets.json, and the sessions it saves
+# (every run, local or CI, creates its own; uploaded .auth files are still committable)
+execution/.env.login
+.auth/login-*
+logs/login-failed-*.png
+
 # Recorder artifacts
 .dom-captures/
-.git-users/
-.auth/

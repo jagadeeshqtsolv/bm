@@ -1,6 +1,11 @@
 # .github/workflows/run-tests.yml
 # Triggered by AutonixQ via workflow_dispatch.
 # Requires: Node.js, npm, and test dependencies installed.
+#
+# App login — if the app under test needs a login (set up in Test Data → App login), add
+# AUTONIX_SECRETS_KEY as a repository secret. It decrypts the committed support/login.secrets.json;
+# copy the value from the App login screen. Not needed if App login isn't used.
+#
 name: run-tests
 
 on:
@@ -85,6 +90,7 @@ jobs:
         env:
           AUTOM_ENVIRONMENT: ${{ inputs.environment }}
           TEST_ENV: ${{ inputs.environment }}
+          AUTONIX_SECRETS_KEY: ${{ secrets.AUTONIX_SECRETS_KEY }}
 
         run: |
           SPEC_PATHS_ARG="${{ inputs.spec_paths }}"

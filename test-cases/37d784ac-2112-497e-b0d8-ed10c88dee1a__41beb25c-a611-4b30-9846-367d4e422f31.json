@@ -1,0 +1,100 @@
+{
+  "id": "41beb25c-a611-4b30-9846-367d4e422f31",
+  "testPlanId": "37d784ac-2112-497e-b0d8-ed10c88dee1a",
+  "requirementId": "123c434c-bedd-4e33-903d-7a1186ab7591",
+  "suiteName": "US-001 Create Lead — Smoke",
+  "case": {
+    "id": "41beb25c-a611-4b30-9846-367d4e422f31",
+    "title": "Validation error when Company is left blank",
+    "priority": "P0",
+    "platforms": [
+      "chrome"
+    ],
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "s1",
+        "action": "openUrl",
+        "targetDescription": "Open Salesforce environment login page",
+        "value": "https://orgfarm-cdb7bbd1fc-dev-ed.develop.my.salesforce.com"
+      },
+      {
+        "id": "s2",
+        "action": "fill",
+        "targetDescription": "Enter username",
+        "locatorHint": "#username",
+        "value": "${SF_USERNAME}"
+      },
+      {
+        "id": "s3",
+        "action": "fill",
+        "targetDescription": "Enter password",
+        "locatorHint": "#password",
+        "value": "Admin@1234"
+      },
+      {
+        "id": "s4",
+        "action": "tap",
+        "targetDescription": "Click Login",
+        "locatorHint": "#Login"
+      },
+      {
+        "id": "s5",
+        "action": "tap",
+        "targetDescription": "Navigate to Leads tab",
+        "locatorHint": "one-app-nav-bar a[title='Leads']"
+      },
+      {
+        "id": "s6",
+        "action": "waitForVisible",
+        "targetDescription": "Wait for New button",
+        "locatorHint": "button[title='New']",
+        "value": "8000"
+      },
+      {
+        "id": "s7",
+        "action": "tap",
+        "targetDescription": "Click New",
+        "locatorHint": "button[title='New']"
+      },
+      {
+        "id": "s8",
+        "action": "fill",
+        "targetDescription": "Fill Last Name (mandatory)",
+        "locatorHint": "input[name='lastName']",
+        "value": "Smith"
+      },
+      {
+        "id": "s9",
+        "action": "tap",
+        "targetDescription": "Save Lead with Company blank",
+        "locatorHint": "button[title='Save']"
+      },
+      {
+        "id": "s10",
+        "action": "waitForVisible",
+        "targetDescription": "Wait for validation error summary",
+        "locatorHint": "div[role='alertdialog']",
+        "value": "8000"
+      },
+      {
+        "id": "s11",
+        "action": "assertContainsText",
+        "targetDescription": "Verify error summary shows field review message",
+        "locatorHint": "div[role='alertdialog']",
+        "assertion": "Review the following fields"
+      },
+      {
+        "id": "s12",
+        "action": "assertContainsText",
+        "targetDescription": "Verify Company is indicated as required",
+        "locatorHint": "div[role='alertdialog']",
+        "assertion": "Company"
+      }
+    ],
+    "tags": [
+      "@smoke",
+      "@regression"
+    ]
+  }
+}
