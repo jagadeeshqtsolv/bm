@@ -55,18 +55,25 @@ function loadConfig() {
   return readJson(CONFIG_FILE) || { defaultRole: null, roles: [], environments: {} };
 }
 
+/** A role given by its slug or its name ("Tester", "tester") → its slug. */
+function roleKey(role) {
+  const wanted = String(role).trim().toLowerCase();
+  const found = (loadConfig().roles || []).find((r) => r.slug === slugify(role) || String(r.name || "").trim().toLowerCase() === wanted);
+  return found ? found.slug : slugify(role);
+}
+
 function roleName(role) {
-  const found = (loadConfig().roles || []).find((r) => r.slug === slugify(role));
+  const found = (loadConfig().roles || []).find((r) => r.slug === roleKey(role));
   return found ? found.name : String(role);
 }
 
 /** Path of the saved session for a role: .auth/login-<role>.json */
 function loginState(role) {
-  return path.join(AUTH_DIR, "login-" + slugify(role) + ".json");
+  return path.join(AUTH_DIR, "login-" + roleKey(role) + ".json");
 }
 
 function errorFile(role) {
-  return path.join(AUTH_DIR, "login-" + slugify(role) + ".error.txt");
+  return path.join(AUTH_DIR, "login-" + roleKey(role) + ".error.txt");
 }
 
 // ── Credentials ────────────────────────────────────────────────────────────────
@@ -127,7 +134,7 @@ function credentialsFor(env, role) {
   }
   const all = decryptSecrets();
   const forEnv = all[env] || {};
-  return forEnv[slugify(role)] || null;
+  return forEnv[roleKey(role)] || null;
 }
 
 // ── Authenticator (TOTP, RFC 6238) ────────────────────────────────────────────
@@ -214,6 +221,60 @@ const PUSH_ONLY_TEXT = /(approve (the |your )?sign[- ]?in request|check your (ph
 
 class LoginError extends Error {}
 
+/**
+ * Clicks without stalling the login: identity providers often submit on their own (Microsoft
+ * sends the code as soon as 6 digits are typed) and dim the page while they work, so a normal
+ * click would wait 30 s behind that overlay. Gives up after a few seconds and lets the next round
+ * look at whatever page came next. Returns whether the click went through.
+ */
+async function tryClick(el) {
+  try {
+    await el.click({ timeout: 5000 });
+    return true;
+  } catch (err) {
+    const message = String((err && err.message) || err);
+    if (/intercepts pointer events|Timeout|detached|not attached|not visible|navigat/i.test(message)) {
+      log("The page was busy (probably moving on by itself), checking again");
+      return false;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Types into a field without stalling: a provider that is busy (checking a code, moving to the
+ * next screen) locks its fields, and a normal fill would wait 30 s. Returns whether it typed.
+ */
+async function tryFill(el, value) {
+  try {
+    await el.fill(value, { timeout: 5000 });
+    return true;
+  } catch (err) {
+    const message = String((err && err.message) || err);
+    if (/Timeout|detached|not attached|not visible|not editable|disabled|navigat/i.test(message)) {
+      log("The page was busy (probably moving on by itself), checking again");
+      return false;
+    }
+    throw err;
+  }
+}
+
+/** Waits up to ms for a field to go away (the page moved on). */
+async function waitGone(el, ms) {
+  return el.waitFor({ state: "hidden", timeout: ms }).then(() => true).catch(() => false);
+}
+
+/** Playwright errors carry a long "Call log:" — keep the first line, which says what went wrong. */
+function shortError(err) {
+  const message = String((err && err.message) || err).split(/\n\s*Call log:/)[0].trim();
+  if (err instanceof LoginError) return message;
+  const first = message.split("\n")[0];
+  if (/Timeout \d+ms exceeded/.test(first)) {
+    return "A step of the login didn't respond in time (" + first.replace(/^\w+\.\w+:\s*/, "").replace(/\.$/, "") + "). Run Test login again; if it keeps happening, check the screenshot for where it stopped.";
+  }
+  return first;
+}
+
 async function firstUsable(scope, selector) {
   const loc = scope.locator(selector);
   const count = Math.min(await loc.count().catch(() => 0), 12);
@@ -248,22 +309,22 @@ async function submitFrom(page, field) {
     if ((await form.count().catch(() => 0)) > 0) {
       const inForm = await firstVisible(form.locator('button[type="submit"], input[type="submit"], button:not([type])'));
       if (inForm) {
-        await inForm.click();
+        await tryClick(inForm);
         return;
       }
     }
   }
   const submit = await firstVisible(page.locator('button[type="submit"], input[type="submit"], #idSIButton9'));
   if (submit) {
-    await submit.click();
+    await tryClick(submit);
     return;
   }
   const byText = await firstVisible(page.getByRole("button", { name: SUBMIT_TEXT }));
   if (byText) {
-    await byText.click();
+    await tryClick(byText);
     return;
   }
-  if (field) await field.press("Enter");
+  if (field) await field.press("Enter", { timeout: 5000 }).catch(() => undefined);
 }
 
 function sameSite(hostA, hostB) {
@@ -288,6 +349,22 @@ async function looksLoggedIn(page, appHost) {
   return true;
 }
 
+/** The page's address without query or hash, for progress lines (no tokens in logs). */
+function where(page) {
+  try {
+    const url = new URL(page.url());
+    return url.host + url.pathname;
+  } catch {
+    return page.url().split("?")[0];
+  }
+}
+
+/** A rejected code can't be sent again: wait for the authenticator's next 30-second code. */
+async function waitForNextTotpWindow(usedWindow) {
+  while (Math.floor(Date.now() / 30000) <= usedWindow) await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, 500));
+}
+
 async function waitForFreshTotpWindow() {
   const remaining = 30000 - (Date.now() % 30000);
   if (remaining < 5000) await new Promise((r) => setTimeout(r, remaining + 500));
@@ -306,13 +383,25 @@ async function performLogin(page, opts) {
   let usernameTries = 0;
   let passwordTries = 0;
   let codeTries = 0;
+  let lastCodeWindow = -1;
+  let entered = false;
   let idle = 0;
 
+  log("Opening " + opts.startUrl.split("?")[0]);
   await page.goto(opts.startUrl, { waitUntil: "domcontentloaded" });
 
+  let lastWhere = "";
   while (Date.now() < deadline) {
     await settle(page);
-    if (await looksLoggedIn(page, appHost)) return;
+    const here = where(page);
+    if (here !== lastWhere) {
+      log("On " + here);
+      lastWhere = here;
+    }
+    if (await looksLoggedIn(page, appHost)) {
+      log(entered ? "Back on the app and signed in." : "Signed in without asking for the login (SSO).");
+      return { how: entered ? "login" : "sso" };
+    }
 
     const text = await bodyText(page);
 
@@ -320,12 +409,15 @@ async function performLogin(page, opts) {
       throw new LoginError("The login page shows a CAPTCHA, which can't be automated. Ask IT to exclude this test account from CAPTCHA.");
     }
 
-    if (STAY_SIGNED_IN_TEXT.test(text)) {
+    if (STAY_SIGNED_IN_TEXT.test(text) && !clicked.has("stay-signed-in:" + here)) {
+      // Answer Yes, so the identity provider keeps this account signed in and the saved session
+      // lasts as long as it can.
       const yes = await firstVisible(page.locator('#idSIButton9, input[type="submit"][value="Yes"], button:has-text("Yes")'));
       if (yes) {
         const box = await firstUsable(page, 'input[type="checkbox"]');
-        if (box) await box.check().catch(() => undefined);
-        await yes.click();
+        if (box) await box.check({ timeout: 3000 }).catch(() => undefined);
+        log("Answering \"Stay signed in?\" with Yes");
+        if (await tryClick(yes)) clicked.add("stay-signed-in:" + here);
         idle = 0;
         continue;
       }
@@ -340,10 +432,28 @@ async function performLogin(page, opts) {
         throw new LoginError("The login asks for a verification code. Add the authenticator key for this role in " + SETTINGS_HINT + ".");
       }
       if (codeTries >= 2) throw new LoginError("The verification code was not accepted. Check the authenticator key for this role.");
+      // The code box is still showing after a code was sent: only a real rejection gets a new
+      // code (the next one — the same code can't be used twice).
+      if (codeTries > 0) {
+        log("The code wasn't accepted, waiting for the next code");
+        await waitForNextTotpWindow(lastCodeWindow);
+      } else {
+        await waitForFreshTotpWindow();
+      }
+      log(codeTries === 0 ? "Entering the authenticator code" : "Entering the next authenticator code");
+      const window = Math.floor(Date.now() / 30000);
+      if (!(await tryFill(code, totpCode(opts.totpSecret)))) continue;
       codeTries++;
-      await waitForFreshTotpWindow();
-      await code.fill(totpCode(opts.totpSecret));
-      await submitFrom(page, code);
+      lastCodeWindow = window;
+      entered = true;
+      // Many providers send the code by themselves once it's complete (Microsoft does) — only
+      // press Verify when the code is still sitting there, then give the page time to move on.
+      if (await waitGone(code, 4000)) {
+        log("The page sent the code by itself");
+      } else {
+        await submitFrom(page, code);
+        await waitGone(code, 15000);
+      }
       idle = 0;
       continue;
     }
@@ -353,9 +463,18 @@ async function performLogin(page, opts) {
         throw new LoginError("The login page still asks for the password after it was submitted. The username or password is probably wrong.");
       }
       passwordTries++;
-      if (username && (await username.inputValue().catch(() => "")) !== opts.username) await username.fill(opts.username);
-      await password.fill(opts.password);
+      log(username ? "Entering the username and password" : "Entering the password");
+      if (username && (await username.inputValue().catch(() => "")) !== opts.username && !(await tryFill(username, opts.username))) {
+        passwordTries--;
+        continue;
+      }
+      if (!(await tryFill(password, opts.password))) {
+        passwordTries--;
+        continue;
+      }
+      entered = true;
       await submitFrom(page, password);
+      await waitGone(password, 10000);
       idle = 0;
       continue;
     }
@@ -363,7 +482,12 @@ async function performLogin(page, opts) {
     if (username) {
       if (usernameTries >= 3) throw new LoginError("The login page did not accept the username " + opts.username + ".");
       usernameTries++;
-      await username.fill(opts.username);
+      log("Entering the username " + opts.username);
+      if (!(await tryFill(username, opts.username))) {
+        usernameTries--;
+        continue;
+      }
+      entered = true;
       await submitFrom(page, username);
       idle = 0;
       continue;
@@ -373,7 +497,8 @@ async function performLogin(page, opts) {
       const option = await firstVisible(page.getByText(USE_CODE_OPTION_TEXT));
       if (option) {
         clicked.add("use-code");
-        await option.click();
+        log("Choosing to sign in with an authenticator code");
+        await tryClick(option);
         idle = 0;
         continue;
       }
@@ -390,33 +515,36 @@ async function performLogin(page, opts) {
       const tile = await firstVisible(page.getByText(opts.username, { exact: true }));
       if (tile) {
         clicked.add("account:" + opts.username);
-        await tile.click();
+        log("Picking the account " + opts.username);
+        await tryClick(tile);
         idle = 0;
         continue;
       }
     }
 
-    let entered = false;
+    let clickedEntry = false;
     for (const role of ["button", "link"]) {
       const candidates = page.getByRole(role, { name: SIGN_IN_ENTRY_TEXT });
       const count = Math.min(await candidates.count().catch(() => 0), 8);
-      for (let i = 0; i < count && !entered; i++) {
+      for (let i = 0; i < count && !clickedEntry; i++) {
         const el = candidates.nth(i);
         const label = ((await el.textContent().catch(() => "")) || "").trim();
         const key = "entry:" + page.url().split("?")[0] + ":" + label;
         if (clicked.has(key) || !(await el.isVisible().catch(() => false))) continue;
         clicked.add(key);
-        await el.click();
-        entered = true;
+        log("Clicking \"" + label.replace(/\s+/g, " ").slice(0, 60) + "\"");
+        await tryClick(el);
+        clickedEntry = true;
       }
-      if (entered) break;
+      if (clickedEntry) break;
     }
-    if (entered) {
+    if (clickedEntry) {
       idle = 0;
       continue;
     }
 
     idle++;
+    if (idle === 1) log("Waiting for the page to show a login step…");
     if (idle >= 6) {
       throw new LoginError("Got stuck on " + page.url().split("?")[0] + " and couldn't find a login field or button to use.");
     }
@@ -436,16 +564,40 @@ function cookiesStillValid(file, appHost) {
   return !appCookies.some((c) => typeof c.expires === "number" && c.expires > 0 && c.expires < now);
 }
 
-async function sessionStillValid(browser, file, baseURL) {
+/** The sites a login covers: the environment's app first, then every other site added for it. */
+function sitesFor(envConfig, baseURL) {
+  const sites = [{ url: baseURL, startUrl: envConfig.loginUrl || baseURL }];
+  for (const raw of Array.isArray(envConfig.sites) ? envConfig.sites : []) {
+    const url = String(raw || "").trim();
+    if (!url || sites.some((s) => s.url === url)) continue;
+    sites.push({ url, startUrl: url });
+  }
+  return sites;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+async function sessionStillValid(browser, file, sites) {
   if (!fs.existsSync(file)) return false;
-  const appHost = new URL(baseURL).host;
-  if (!cookiesStillValid(file, appHost)) return false;
+  if (!cookiesStillValid(file, new URL(sites[0].url).host)) return false;
   const context = await browser.newContext({ storageState: file, ignoreHTTPSErrors: true });
   try {
     const page = await context.newPage();
-    await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await settle(page);
-    if (!(await looksLoggedIn(page, appHost))) return false;
+    // Every site must still be signed in — one expired site means logging in again.
+    for (const site of sites) {
+      await page.goto(site.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await settle(page);
+      if (!(await looksLoggedIn(page, new URL(site.url).host))) {
+        if (sites.length > 1) log("The session for " + hostOf(site.url) + " has expired.");
+        return false;
+      }
+    }
     // Save again: many apps extend the session on every visit.
     await context.storageState({ path: file });
     return true;
@@ -484,13 +636,25 @@ async function ensureLoggedIn(options) {
   const envJson = readJson(path.join(ROOT, "environments", env + ".json")) || {};
   const baseURL = String(envJson.baseURL || "");
   if (!baseURL) throw new Error("environments/" + env + ".json has no baseURL, so the login can't start.");
-  const startUrl = envConfig.loginUrl || baseURL;
+  const sites = sitesFor(envConfig, baseURL);
   const roles = (opts.roles && opts.roles.length > 0 ? opts.roles.map(slugify) : envConfig.roles).filter((r) => envConfig.roles.includes(r));
 
   const pw = require("@playwright/test");
   const browserName = opts.browserName || process.env.AUTOM_BROWSER || envJson.browser || "chromium";
   const browserType = pw[browserName] || pw.chromium;
-  const browser = await browserType.launch({ headless: opts.headless !== false });
+  const headless = opts.headless !== false;
+  let browser;
+  try {
+    browser = await browserType.launch({ headless });
+  } catch (err) {
+    // Recent Playwright runs headless Chromium in a separate "headless shell" that some installs
+    // leave out (the AutonixQ Recorder's, "npx playwright install --no-shell"). The full Chromium
+    // runs headless too — use it rather than failing the run before the first test.
+    const missing = /Executable doesn't exist|headless_shell|playwright install/i.test(String((err && err.message) || err));
+    if (!headless || browserType !== pw.chromium || !missing) throw err;
+    log("The headless browser isn't installed, so the login uses the full Chromium in headless mode.");
+    browser = await browserType.launch({ headless: true, channel: "chromium" });
+  }
   const results = [];
   try {
     for (const role of roles) {
@@ -498,9 +662,10 @@ async function ensureLoggedIn(options) {
       const name = roleName(role);
       try {
         fs.rmSync(errorFile(role), { force: true });
-        if (!opts.force && (await sessionStillValid(browser, file, baseURL))) {
+        if (!opts.force) log("Checking the saved session for " + name + "…");
+        if (!opts.force && (await sessionStillValid(browser, file, sites))) {
           log("Reusing the saved session for " + name + ".");
-          results.push({ role, ok: true, reused: true });
+          results.push({ role, ok: true, reused: true, sites: sites.map((s) => ({ url: s.url, ok: true, how: "session" })) });
           continue;
         }
         const creds = credentialsFor(env, role);
@@ -508,19 +673,34 @@ async function ensureLoggedIn(options) {
         log("Logging in as " + name + "…");
         const context = await browser.newContext({ ignoreHTTPSErrors: true });
         const page = await context.newPage();
+        const siteResults = sites.map((s) => ({ url: s.url, ok: null, how: null }));
         try {
-          await performLogin(page, {
-            startUrl,
-            baseURL,
-            username: creds.username,
-            password: creds.password,
-            totpSecret: creds.totpSecret,
-            timeoutMs: opts.timeoutMs,
-          });
+          // One browser session for every site: after the first sign-in, SSO usually signs the
+          // others in by itself; when a site asks again, it's answered with the same login.
+          for (let i = 0; i < sites.length; i++) {
+            const site = sites[i];
+            if (sites.length > 1) log("Site " + (i + 1) + " of " + sites.length + ": " + hostOf(site.url));
+            try {
+              const outcome = await performLogin(page, {
+                startUrl: site.startUrl,
+                baseURL: site.url,
+                username: creds.username,
+                password: creds.password,
+                totpSecret: creds.totpSecret,
+                timeoutMs: opts.timeoutMs,
+              });
+              siteResults[i] = { url: site.url, ok: true, how: (outcome && outcome.how) || "login" };
+            } catch (err) {
+              siteResults[i] = { url: site.url, ok: false, how: null };
+              if (sites.length > 1 && err && err.message) err.message = "On " + hostOf(site.url) + ": " + err.message;
+              throw err;
+            }
+          }
           await context.storageState({ path: file });
           log("Logged in as " + name + ".");
-          results.push({ role, ok: true, reused: false });
+          results.push({ role, ok: true, reused: false, sites: siteResults });
         } catch (err) {
+          err.sites = siteResults;
           const shot = path.join(ROOT, "logs", "login-failed-" + role + ".png");
           fs.mkdirSync(path.dirname(shot), { recursive: true });
           await page.screenshot({ path: shot, fullPage: false }).catch(() => undefined);
@@ -531,13 +711,14 @@ async function ensureLoggedIn(options) {
           await context.close().catch(() => undefined);
         }
       } catch (err) {
-        const message = "Login as " + name + " failed: " + (err && err.message ? err.message : String(err));
+        const message = "Login as " + name + " failed: " + shortError(err);
         fs.writeFileSync(errorFile(role), message + "\n");
         if (!fs.existsSync(file)) writeEmptyState(file);
-        results.push({ role, ok: false, error: message, screenshot: err && err.screenshot ? err.screenshot : null });
+        results.push({ role, ok: false, error: message, screenshot: err && err.screenshot ? err.screenshot : null, sites: (err && err.sites) || null });
         if (opts.throwOnAnyFailure || role === defaultRole) {
           const wrapped = new Error(message + (err && err.screenshot ? " (screenshot: " + path.relative(ROOT, err.screenshot) + ")" : ""));
           wrapped.screenshot = err && err.screenshot ? err.screenshot : null;
+          wrapped.sites = (err && err.sites) || null;
           throw wrapped;
         }
         console.warn("[login] " + message);
@@ -576,7 +757,7 @@ async function useLogin(page, role) {
     } catch {
       /* storage not available on this page */
     }
-  }, { role: slugify(role), origins: state.origins || [] });
+  }, { role: roleKey(role), origins: state.origins || [] });
   if (page.url() !== "about:blank") await page.reload();
 }
 
@@ -628,12 +809,18 @@ if (require.main === module) {
   const role = roleIdx >= 0 ? args[roleIdx + 1] : undefined;
   ensureLoggedIn({ roles: role ? [role] : undefined, force: args.includes("--force"), throwOnAnyFailure: true })
     .then((results) => {
-      process.stdout.write("\nAUTONIX_LOGIN_RESULT " + JSON.stringify({ ok: true, results }) + "\n");
+      const sites = results[0] && results[0].sites ? results[0].sites : null;
+      process.stdout.write("\nAUTONIX_LOGIN_RESULT " + JSON.stringify({ ok: true, results, sites }) + "\n");
     })
     .catch((err) => {
       process.stdout.write(
         "\nAUTONIX_LOGIN_RESULT " +
-          JSON.stringify({ ok: false, error: err && err.message ? err.message : String(err), screenshot: (err && err.screenshot) || null }) +
+          JSON.stringify({
+            ok: false,
+            error: err && err.message ? err.message : String(err),
+            screenshot: (err && err.screenshot) || null,
+            sites: (err && err.sites) || null,
+          }) +
           "\n",
       );
       process.exitCode = 1;

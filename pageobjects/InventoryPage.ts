@@ -69,7 +69,7 @@ export class InventoryPage {
     addToCartSauceLabsOnesieSauceLabsBackpack: { strategy: 'css' as const, value: '[data-test="add-to-cart-sauce-labs-onesie"]', role: 'button', scope: '[data-test="inventory-container"]', scopeText: 'Sauce Labs Backpack', actionKind: 'button' as const },
     item3Img: { strategy: 'css' as const, value: '[data-test="item-3-img-link"]', role: 'button', actionKind: 'link' as const },
     item3Title: { strategy: 'css' as const, value: '[data-test="item-3-title-link"]', role: 'button', actionKind: 'link' as const },
-    addToCartTestAllthethingsTShirtRed: { strategy: 'css' as const, value: '[data-test="add-to-cart-test.allthethings()-t-shirt-(red)"]', role: 'button', actionKind: 'button' as const },
+    addToCartTestAllthethingsTShirtRedSauceLabsBackpack: { strategy: 'css' as const, value: '[data-test="add-to-cart-test.allthethings()-t-shirt-(red)"]', role: 'button', scope: '[data-test="inventory-container"]', scopeText: 'Sauce Labs Backpack', actionKind: 'button' as const },
     footer: { strategy: 'css' as const, value: '[data-test="footer"]', actionKind: 'text' as const },
     socialX: { strategy: 'css' as const, value: '[data-test="social-x"]', role: 'link', actionKind: 'link' as const },
     socialFacebook: { strategy: 'css' as const, value: '[data-test="social-facebook"]', role: 'link', actionKind: 'link' as const },
@@ -319,16 +319,16 @@ export class InventoryPage {
     await expectVisible(webLocator(this.page, InventoryPage.L.item3Title), timeoutMs, soft);
   }
 
-  async clickAddToCartTestAllthethingsTShirtRed(): Promise<void> {
-    await clickWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed));
+  async clickAddToCartTestAllthethingsTShirtRedSauceLabsBackpack(): Promise<void> {
+    await clickWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack));
   }
 
-  async doubleClickAddToCartTestAllthethingsTShirtRed(): Promise<void> {
-    await doubleClickWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed));
+  async doubleClickAddToCartTestAllthethingsTShirtRedSauceLabsBackpack(): Promise<void> {
+    await doubleClickWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack));
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedVisible(timeoutMs = 30_000, soft = true): Promise<void> {
-    await expectVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs, soft);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackVisible(timeoutMs = 30_000, soft = true): Promise<void> {
+    await expectVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs, soft);
   }
 
   async getInnerTextFooter(): Promise<string> {
@@ -1782,52 +1782,52 @@ export class InventoryPage {
     await scrollIntoViewWhenVisible(webLocator(this.page, InventoryPage.L.item3Title));
   }
 
-  async longPressAddToCartTestAllthethingsTShirtRed(): Promise<void> {
-    await longPressWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed));
+  async longPressAddToCartTestAllthethingsTShirtRedSauceLabsBackpack(): Promise<void> {
+    await longPressWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack));
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedHidden(timeoutMs = 30_000): Promise<void> {
-    await expectHidden(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackHidden(timeoutMs = 30_000): Promise<void> {
+    await expectHidden(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedText(expected: string, timeoutMs = 30_000): Promise<void> {
-    await expectText(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), expected, timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackText(expected: string, timeoutMs = 30_000): Promise<void> {
+    await expectText(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), expected, timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedContainsText(substring: string, timeoutMs = 30_000): Promise<void> {
-    await expectContainsText(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), substring, timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackContainsText(substring: string, timeoutMs = 30_000): Promise<void> {
+    await expectContainsText(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), substring, timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedValue(value: string, timeoutMs = 30_000): Promise<void> {
-    await expectValue(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), value, timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackValue(value: string, timeoutMs = 30_000): Promise<void> {
+    await expectValue(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), value, timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedEnabled(timeoutMs = 30_000): Promise<void> {
-    await expectEnabled(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackEnabled(timeoutMs = 30_000): Promise<void> {
+    await expectEnabled(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedDisabled(timeoutMs = 30_000): Promise<void> {
-    await expectDisabled(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackDisabled(timeoutMs = 30_000): Promise<void> {
+    await expectDisabled(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedChecked(timeoutMs = 30_000): Promise<void> {
-    await expectChecked(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackChecked(timeoutMs = 30_000): Promise<void> {
+    await expectChecked(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedUnchecked(timeoutMs = 30_000): Promise<void> {
-    await expectUnchecked(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackUnchecked(timeoutMs = 30_000): Promise<void> {
+    await expectUnchecked(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedFocused(timeoutMs = 30_000): Promise<void> {
-    await expectFocused(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackFocused(timeoutMs = 30_000): Promise<void> {
+    await expectFocused(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), timeoutMs);
   }
 
-  async expectAddToCartTestAllthethingsTShirtRedCount(count: number, timeoutMs = 30_000): Promise<void> {
-    await expectCount(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed), count, timeoutMs);
+  async expectAddToCartTestAllthethingsTShirtRedSauceLabsBackpackCount(count: number, timeoutMs = 30_000): Promise<void> {
+    await expectCount(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack), count, timeoutMs);
   }
 
-  async scrollAddToCartTestAllthethingsTShirtRedIntoView(): Promise<void> {
-    await scrollIntoViewWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRed));
+  async scrollAddToCartTestAllthethingsTShirtRedSauceLabsBackpackIntoView(): Promise<void> {
+    await scrollIntoViewWhenVisible(webLocator(this.page, InventoryPage.L.addToCartTestAllthethingsTShirtRedSauceLabsBackpack));
   }
 
   async clickFooter(): Promise<void> {

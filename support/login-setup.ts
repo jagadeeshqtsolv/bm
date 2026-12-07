@@ -3,6 +3,13 @@ import type { FullConfig } from "@playwright/test";
 import { ensureLoggedIn } from "./autonix-login";
 
 export default async function loginSetup(config: FullConfig): Promise<void> {
-  const browserName = config.projects[0]?.use?.browserName;
-  await ensureLoggedIn({ browserName: typeof browserName === "string" ? browserName : undefined });
+  const use = config.projects[0]?.use;
+  const browserName = use?.browserName;
+  // Headed runs (the AutonixQ Recorder, or "npx playwright test --headed") log in where you can
+  // see it; CI and server runs stay headless.
+  const headed = process.env.AUTONIX_LOGIN_HEADED === "1" || use?.headless === false;
+  await ensureLoggedIn({
+    browserName: typeof browserName === "string" ? browserName : undefined,
+    headless: !headed,
+  });
 }
